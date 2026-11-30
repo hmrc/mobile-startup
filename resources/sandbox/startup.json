@@ -115,6 +115,10 @@
       "enabled": false
     },
     {
+      "name": "enableNewTaxCalculator",
+      "enabled": false
+    },
+    {
       "name": "enableTaxAndBenefitView",
       "enabled": true
     }

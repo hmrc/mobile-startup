@@ -157,6 +157,8 @@ class LiveStartupControllerISpec extends BaseISpec {
       (response.json \ "feature" \ 27 \ "enabled").as[Boolean]     shouldBe false
       (response.json \ "feature" \ 28 \ "name").as[String]         shouldBe "mtdMvpEnabled"
       (response.json \ "feature" \ 28 \ "enabled").as[Boolean]     shouldBe false
+      (response.json \ "feature" \ 29 \ "name").as[String]         shouldBe "enableNewTaxCalculator"
+      (response.json \ "feature" \ 29 \ "enabled").as[Boolean]     shouldBe false
       (response.json \ "user" \ "name").as[String]                 shouldBe "Angus John Smith"
       (response.json \ "user" \ "address" \ "line1").as[String]    shouldBe "123456"
       (response.json \ "user" \ "address" \ "line2").as[String]    shouldBe "23456"
