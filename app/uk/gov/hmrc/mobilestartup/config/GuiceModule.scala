@@ -134,6 +134,7 @@ class GuiceModule @Inject() (
     bindConfigBoolean("feature.enableTaxAndBenefitView")
     bindConfigBoolean("feature.enableNinoFirstNameDisplay")
     bindConfigBoolean("feature.mtdMvpEnabled")
+    bindConfigBoolean("feature.enableNewTaxCalculator")
     bind(classOf[String])
       .annotatedWith(named("mobile-shuttering"))
       .toInstance(servicesConfig.baseUrl("mobile-shuttering"))
