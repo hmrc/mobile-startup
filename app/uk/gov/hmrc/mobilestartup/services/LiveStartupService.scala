@@ -118,6 +118,7 @@ class LiveStartupService @Inject() (
   @Named("feature.enableNinoFirstNameDisplay") enableNinoFirstNameDisplay:                           Boolean,
   @Named("feature.mtdMvpEnabled") mtdMvpEnabled:                                                     Boolean,
   @Named("feature.enableNewTaxCalculator") enableNewTaxCalculator:                                   Boolean,
+  @Named("feature.mtdItEnabled") mtdItEnabled:                                                       Boolean,
   @Named("throttleValue.SACessationThrottle") saCessationThrottle:                                   Int
 )(implicit ec:                                                                                       ExecutionContext)
     extends StartupServiceImpl[Future](connector,
@@ -215,4 +216,5 @@ class LiveStartupService @Inject() (
                                        enableNinoFirstNameDisplay,
                                        mtdMvpEnabled,
                                        enableNewTaxCalculator,
+                                       mtdItEnabled,
                                        saCessationThrottle)
