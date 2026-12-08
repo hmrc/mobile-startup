@@ -135,6 +135,7 @@ class GuiceModule @Inject() (
     bindConfigBoolean("feature.enableNinoFirstNameDisplay")
     bindConfigBoolean("feature.mtdMvpEnabled")
     bindConfigBoolean("feature.enableNewTaxCalculator")
+    bindConfigBoolean("feature.mtdItEnabled")
     bind(classOf[String])
       .annotatedWith(named("mobile-shuttering"))
       .toInstance(servicesConfig.baseUrl("mobile-shuttering"))
@@ -152,7 +153,10 @@ class GuiceModule @Inject() (
     bind(classOf[String]).toInstance("INTERNAL")
     bind(classOf[RateLimiter])
       .annotatedWith(named("cid-rate-limiter"))
-      .toInstance(RateLimiter(enabled = configuration.get[Boolean]("rate-limiting.cid.enabled"), maxTps = configuration.get[Double]("rate-limiting.cid.max-tps")))
+      .toInstance(
+        RateLimiter(enabled = configuration.get[Boolean]("rate-limiting.cid.enabled"),
+                    maxTps  = configuration.get[Double]("rate-limiting.cid.max-tps"))
+      )
   }
 
   /**

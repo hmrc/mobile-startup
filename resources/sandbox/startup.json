@@ -119,6 +119,10 @@
       "enabled": false
     },
     {
+      "name": "mtdItEnabled",
+      "enabled": false
+    },
+    {
       "name": "enableTaxAndBenefitView",
       "enabled": true
     }

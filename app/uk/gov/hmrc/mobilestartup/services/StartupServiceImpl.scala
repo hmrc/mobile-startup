@@ -157,6 +157,7 @@ case class StartupServiceImpl[F[_]] (
   enableNinoFirstNameDisplay:                Boolean,
   mtdMvpEnabled:                             Boolean,
   enableNewTaxCalculator:                    Boolean,
+  mtdItEnabled:                              Boolean,
   saCessationThrottle:                       Int
 )(implicit F:                                MonadError[F, Throwable])
     extends StartupService[F] {
@@ -218,7 +219,8 @@ case class StartupServiceImpl[F[_]] (
         FeatureFlag("enableTaxAndBenefitView", enableTaxAndBenefitView),
         FeatureFlag("enableNinoFirstNameDisplay", enableNinoFirstNameDisplay),
         FeatureFlag("mtdMvpEnabled", mtdMvpEnabled),
-        FeatureFlag("enableNewTaxCalculator", enableNewTaxCalculator)
+        FeatureFlag("enableNewTaxCalculator", enableNewTaxCalculator),
+        FeatureFlag("mtdItEnabled", mtdItEnabled)
       )
     )
 

@@ -252,6 +252,7 @@ trait StartupTestData {
       enableNinoFirstNameDisplay                = false,
       mtdMvpEnabled                             = false,
       enableNewTaxCalculator                    = false,
+      mtdItEnabled                              = false,
       saCessationThrottle                       = 0
     )
 
@@ -289,7 +290,8 @@ trait StartupTestData {
     FeatureFlag("enableTaxAndBenefitView", enabled                 = false),
     FeatureFlag("enableNinoFirstNameDisplay", enabled              = false),
     FeatureFlag("mtdMvpEnabled", enabled                           = false),
-    FeatureFlag("enableNewTaxCalculator", enabled                  = false)
+    FeatureFlag("enableNewTaxCalculator", enabled                  = false),
+    FeatureFlag("mtdItEnabled", enabled                            = false)
   )
 
   val expectedURLs = List(
