@@ -340,6 +340,7 @@ case class StartupServiceImpl[F[_]] (
     else {
       citizenDetailsCache.withCache(nino) {
         withThrottle {
+          logger.info(s"Getting details from citizen details service.")
           connector
             .doGet("citizen-details", s"/citizen-details/$nino/designatory-details", hc)
             .map { p =>

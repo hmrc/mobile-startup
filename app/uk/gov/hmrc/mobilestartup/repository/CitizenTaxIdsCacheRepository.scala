@@ -16,11 +16,16 @@
 
 package uk.gov.hmrc.mobilestartup.repository
 
+
+import cats.data.OptionT
+import cats.implicits.*
 import com.mongodb.client.model.ReplaceOptions
+import org.mongodb.scala.bson.conversions.Bson
 import org.mongodb.scala.model.Filters.equal
 import org.mongodb.scala.model.Indexes.ascending
 import org.mongodb.scala.model.{IndexModel, IndexOptions}
 import play.api.libs.json.{Format, JsValue, Json}
+import uk.gov.hmrc.crypto.EncryptedValue
 import uk.gov.hmrc.domain.{Nino, SaUtr}
 import uk.gov.hmrc.mongo.MongoComponent
 import uk.gov.hmrc.mongo.play.json.PlayMongoRepository
@@ -31,8 +36,9 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
 
-protected[repository] case class TaxIds(nino: String, saUtr: Option[SaUtr], createdAt: Instant = Instant.now())
+protected[repository] case class TaxIds(nino: String, saUtr: Option[EncryptedValue], createdAt: Instant = Instant.now())
 protected[repository] object TaxIds {
+  implicit val encryptedValueFormat: Format[EncryptedValue] = Json.format[EncryptedValue]
   implicit val dateFormat: Format[Instant] = MongoJavatimeFormats.instantFormat
   implicit val format: Format[TaxIds] = Json.format[TaxIds]
 }
@@ -63,29 +69,36 @@ class CitizenTaxIdsRepository @Inject() (mongo: MongoComponent, cacheConfig: Cac
 
   def withCache(nino: Nino)(provider: => Future[Option[SaUtr]]): Future[Option[SaUtr]] = {
 
-    if(cacheEnabled) {
+    if (cacheEnabled) {
+      
       val hashedNino = crypto.hash(nino.value)
-      val queryFilter = withHashedNino(hashedNino)
+      given queryFilter: Bson = withHashedNino(hashedNino)
 
-      val cachedTaxIds = collection
-        .find(queryFilter)
-        .toFuture()
-        .map(_.headOption)
+      val cachedSaUtr: OptionT[Future, SaUtr] = for {
+        encryptedSaUtr <- OptionT(fetchFromCache())
+        decryptedSaUtr = crypto.decrypt(encryptedSaUtr, s"${nino.value}:saUtr")
+      } yield SaUtr(decryptedSaUtr)
 
-      cachedTaxIds.flatMap {
-        case Some(taxIds) => Future.successful(taxIds.saUtr)
-        case None => provider.flatMap(utrOpt => {
-          //TODO: Encrypt utr before storing in cache
-          collection.replaceOne(queryFilter, TaxIds(hashedNino, utrOpt), ReplaceOptions().upsert(true))
-            .toFuture()
-            .map(_ => utrOpt)
-        })
-      }
+      cachedSaUtr.orElseF {
+        for {
+          maybeUtr <- provider
+          encryptedUtr = maybeUtr.map(utr => crypto.encrypt(utr.value, s"${nino.value}:saUtr"))
+          _ <- saveToCache(hashedNino, encryptedUtr)
+        } yield maybeUtr
+      }.value
 
     } else {
       provider
     }
 
+  }
+
+  private def saveToCache(hashedNino: String, encryptedUtr: Option[EncryptedValue])(using queryFilter: Bson) = {
+    collection.replaceOne(queryFilter, TaxIds(hashedNino, encryptedUtr), ReplaceOptions().upsert(true)).toFuture()
+  }
+
+  private def fetchFromCache()(using queryFilter: Bson) = {
+    collection.find(queryFilter).toFuture().map(_.headOption.flatMap(_.saUtr))
   }
 
   private def withHashedNino(hashedNino: String) = equal("nino", hashedNino)

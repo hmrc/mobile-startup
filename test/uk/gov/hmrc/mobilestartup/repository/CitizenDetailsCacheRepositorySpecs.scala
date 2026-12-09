@@ -20,6 +20,7 @@ import com.typesafe.config.ConfigFactory
 import org.scalatest.Outcome
 import play.api.Configuration
 import play.api.libs.json.{JsValue, Json}
+import uk.gov.hmrc.crypto.EncryptedValue
 import uk.gov.hmrc.mobilestartup.BaseSpec
 import uk.gov.hmrc.mobilestartup.repository.CitizenDetailsCacheRepositorySpecs.createConfig
 import uk.gov.hmrc.mongo.test.DefaultPlayMongoRepositorySupport
@@ -95,13 +96,38 @@ class EnabledCitizenDetailsCacheRepositorySpec extends BaseSpec with DefaultPlay
     "fetch and return remote result once for N consecutive calls" in {
 
       val calls = 3
-
-      val expectedResult = Some(Json.obj("a" -> 1))
+      val json =
+        """{
+          |    "firstName": "Angus",
+          |    "lastName": "Smith",
+          |    "name": "Angus John Smith",
+          |    "address": {
+          |      "line1": "123456",
+          |      "line2": "23456",
+          |      "line3": "3456",
+          |      "line4": "456",
+          |      "line5": "55555",
+          |      "postcode": "98765",
+          |      "country": "Test Country"
+          |    }
+          |  }
+          |""".stripMargin
+      val expectedResult = Some(Json.parse(json))
 
       (mockCrypto.hash(_: String))
         .expects(nino)
         .returning("hashed-value")
         .atLeastOnce()
+
+      (mockCrypto.encrypt(_: String, _: String))
+        .expects(*, s"$nino:details")
+        .returning(EncryptedValue("encrypted-value", ""))
+        .once()
+
+      (mockCrypto.decrypt(_: EncryptedValue, _: String))
+        .expects(EncryptedValue("encrypted-value", ""), s"$nino:details")
+        .returning(json)
+        .repeated(calls - 1)
 
       mockRemote.expects()
         .returning(Future.successful(expectedResult))

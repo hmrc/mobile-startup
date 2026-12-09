@@ -19,6 +19,7 @@ package uk.gov.hmrc.mobilestartup.repository
 import com.typesafe.config.ConfigFactory
 import org.scalatest.Outcome
 import play.api.Configuration
+import uk.gov.hmrc.crypto.EncryptedValue
 import uk.gov.hmrc.domain.{Nino, SaUtr}
 import uk.gov.hmrc.mobilestartup.BaseSpec
 import uk.gov.hmrc.mobilestartup.repository.CitizenTaxIdsCacheRepositorySpecs.createConfig
@@ -96,12 +97,23 @@ class EnabledCitizenTaxIdsCacheRepositorySpec extends BaseSpec with DefaultPlayM
 
       val calls = 3
 
-      val expectedResult = Some(SaUtr("1234567890"))
+      val saUtr = "1234567890"
+      val expectedResult = Some(SaUtr(saUtr))
 
       (mockCrypto.hash(_: String))
         .expects(nino.value)
         .returning("hashed-value")
         .atLeastOnce()
+
+      (mockCrypto.encrypt(_: String, _:String))
+        .expects(saUtr, s"${nino.value}:saUtr")
+        .returning(EncryptedValue("encrypted-value", ""))
+        .once()
+
+      (mockCrypto.decrypt(_: EncryptedValue, _: String))
+        .expects(EncryptedValue("encrypted-value", ""), s"${nino.value}:saUtr")
+        .returning(saUtr)
+        .repeated(calls - 1)
 
       mockRemote.expects()
         .returning(Future.successful(expectedResult))

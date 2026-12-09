@@ -229,6 +229,7 @@ class LivePreFlightService @Inject() (
   private def getUtrFromCID(nino: String)(implicit hc: HeaderCarrier): Future[Option[SaUtr]] = {
     val cidPerson: Future[Option[CidPerson]] = {
       withThrottle {
+        logger.info(s"Retrieving UTR from citizen details service")
         genericConnector
           .cidGet("citizen-details", s"/citizen-details/nino/$nino", hc)
           .map(p => Some(p))

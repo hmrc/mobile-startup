@@ -21,6 +21,7 @@ import org.mongodb.scala.model.Filters.equal
 import org.mongodb.scala.model.Indexes.ascending
 import org.mongodb.scala.model.{IndexModel, IndexOptions, Indexes}
 import play.api.libs.json.{Format, JsValue, Json}
+import uk.gov.hmrc.crypto.{EncryptedValue, PlainText}
 import uk.gov.hmrc.mongo.MongoComponent
 import uk.gov.hmrc.mongo.play.json.PlayMongoRepository
 import uk.gov.hmrc.mongo.play.json.formats.MongoJavatimeFormats
@@ -29,9 +30,14 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
+import cats.data.OptionT
+import cats.implicits.*
+import org.mongodb.scala.bson.conversions.Bson
+import play.api.Logger
 
-protected[repository] case class CitizenDetails(nino: String, details: Option[JsValue], createdAt: Instant = Instant.now())
+protected[repository] case class CitizenDetails(nino: String, details: Option[EncryptedValue], createdAt: Instant = Instant.now())
 protected[repository] object CitizenDetails {
+  implicit val encryptedValueFormat: Format[EncryptedValue] = Json.format[EncryptedValue]
   implicit val dateFormat: Format[Instant] = MongoJavatimeFormats.instantFormat
   implicit val format: Format[CitizenDetails] = Json.format[CitizenDetails]
 }
@@ -58,34 +64,41 @@ class CitizenDetailsCacheRepository @Inject()(mongo: MongoComponent, cacheConfig
   replaceIndexes = true
 ) with Cache[Future, Option[JsValue], String] {
 
+  val logger: Logger = Logger(this.getClass)
   private val cacheEnabled = cacheConfig.citizenDetailsCacheEnabled
 
   def withCache(nino: String)(provider: => Future[Option[JsValue]]): Future[Option[JsValue]] = {
 
-    if(cacheEnabled) {
+    if (cacheEnabled) {
 
-      lazy val hashedNino = crypto.hash(nino)
-      val queryFilter = withHashedNino(hashedNino)
+      val hashedNino = crypto.hash(nino)
+      given queryFilter: Bson = withHashedNino(hashedNino)
 
-      val cachedDetails = collection
-        .find(queryFilter)
-        .toFuture()
-        .map(_.headOption.map(_.details))
+      val cachedDetails: OptionT[Future, JsValue] = for {
+        details <- OptionT(fetchFromCache())
+        decryptedDetails = crypto.decrypt(details, s"$nino:details")
+      } yield Json.parse(decryptedDetails)
 
-      cachedDetails.flatMap {
-        case Some(details) => Future.successful(details)
-        case None =>
-          provider.flatMap(details => {
-            //TODO: Encrypt details before storing in cache
-            collection.replaceOne(queryFilter, CitizenDetails(hashedNino, details), ReplaceOptions().upsert(true))
-              .toFuture()
-              .map(_ => details)
-          })
-      }
+      cachedDetails.orElseF {
+        for {
+          maybeDetails <- provider
+          encryptedDetails = maybeDetails.map(Json.stringify).map(json => crypto.encrypt(json, s"$nino:details"))
+          _ <- saveToCache(hashedNino, encryptedDetails)
+        } yield maybeDetails
+      }.value
+
     }
     else {
       provider
     }
+  }
+
+  private def saveToCache(hashedNino: String, encryptedDetails: Option[EncryptedValue])(using queryFilter: Bson) = {
+    collection.replaceOne(queryFilter, CitizenDetails(hashedNino, encryptedDetails), ReplaceOptions().upsert(true)).toFuture()
+  }
+
+  private def fetchFromCache()(using queryFilter: Bson) = {
+    collection.find(queryFilter).toFuture().map(_.headOption.flatMap(_.details))
   }
 
   private def withHashedNino(hashedNino: String) = equal("nino", hashedNino)
