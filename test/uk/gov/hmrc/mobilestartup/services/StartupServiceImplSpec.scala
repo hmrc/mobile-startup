@@ -16,12 +16,15 @@
 
 package uk.gov.hmrc.mobilestartup.services
 import cats.implicits.catsSyntaxApplicativeId
-import play.api.libs.json.{JsNull, JsObject, JsString, Json}
+import play.api.libs.json.{JsNull, JsObject, JsString, JsValue, Json}
 import uk.gov.hmrc.http.HeaderCarrier
-import uk.gov.hmrc.mobilestartup.TestFInstances.*
+import uk.gov.hmrc.mobilestartup.TestFInstances.{TestF, *}
 import uk.gov.hmrc.mobilestartup.connectors.{RateLimitedException, RateLimiter}
 import uk.gov.hmrc.mobilestartup.model.shuttering.{Shuttering, StartupShuttering}
+import uk.gov.hmrc.mobilestartup.repository.Cache
 import uk.gov.hmrc.mobilestartup.{BaseSpec, StartupTestData}
+
+import scala.util.Try
 
 class StartupServiceImplSpec extends BaseSpec with StartupTestData {
 
@@ -144,6 +147,24 @@ class StartupServiceImplSpec extends BaseSpec with StartupTestData {
       (result \ "urls").get.as[List[URL]]                         shouldBe expectedURLs
       (result \ "childBenefit" \ "shuttering").get.as[Shuttering] shouldBe childBenefitShutteringDisabled
       (result \ "throttleValue").get.as[List[ThrottleValue]]      shouldBe expectedThrottleValue
+    }
+
+    "not contain an entry for user when None cached from citizen details call" in {
+      val preSeededCache = mockCitizenDetailsCacheHit(Try(None))
+      val sut = startupService.copy(citizenDetailsCache = preSeededCache)
+
+      val result: JsObject = sut.startup("nino", journeyId, allShutteringDisabled)(HeaderCarrier()).unsafeGet
+
+      (result \ user).toOption shouldBe None
+    }
+
+    "contain an entry for user when Some cached from citizen details call" in {
+      val preSeededCache = mockCitizenDetailsCacheHit(Try(Some(userExpectedResponse)))
+      val sut = startupService.copy(citizenDetailsCache = preSeededCache)
+
+      val result: JsObject = sut.startup("nino", journeyId, allShutteringDisabled)(HeaderCarrier()).unsafeGet
+
+      (result \ user).toOption.value shouldBe userExpectedResponse
     }
 
     "fail when the citizen details request is rate limited" in {
@@ -274,5 +295,9 @@ class StartupServiceImplSpec extends BaseSpec with StartupTestData {
     (result \ "childBenefit" \ "shuttering" \ "title").get.as[String]      shouldBe "Shuttered"
     (result \ "childBenefit" \ "shuttering" \ "message").get.as[String]    shouldBe "Sorry, this is not available"
     (result \ "throttleValue").get.as[List[ThrottleValue]]      shouldBe expectedThrottleValue
+  }
+
+  private def mockCitizenDetailsCacheHit(response: TestF[Option[JsValue]]) = new Cache[TestF, Option[JsValue], String]() {
+    override def withCache(key: String)(provider: => TestF[Option[JsValue]]): TestF[Option[JsValue]] = response
   }
 }

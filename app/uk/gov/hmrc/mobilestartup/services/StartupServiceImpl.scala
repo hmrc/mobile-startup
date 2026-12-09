@@ -18,7 +18,6 @@ package uk.gov.hmrc.mobilestartup.services
 
 import cats.MonadError
 import cats.implicits.*
-
 import play.api.Logger
 import play.api.libs.json.Json.*
 import play.api.libs.json.*
@@ -29,6 +28,7 @@ import uk.gov.hmrc.mobilestartup.model.types.JourneyId
 import play.api.http.Status.LOCKED
 import uk.gov.hmrc.mobilestartup.connectors.Throttle.withThrottle
 import uk.gov.hmrc.mobilestartup.model.shuttering.{Shuttering, StartupShuttering}
+import uk.gov.hmrc.mobilestartup.repository.Cache
 
 import scala.util.control.NonFatal
 
@@ -63,6 +63,7 @@ object ThrottleValue {
   */
 case class StartupServiceImpl[F[_]] (
   connector:                                 GenericConnector[F],
+  citizenDetailsCache:                       Cache[F, Option[JsValue], String],
   rateLimiter:                               RateLimiter,
   userPanelSignUp:                           Boolean,
   enablePushNotificationTokenRegistration:   Boolean,
@@ -337,35 +338,37 @@ case class StartupServiceImpl[F[_]] (
   ): F[Option[JsValue]] =
     if (shuttered) F.pure[Option[JsValue]](None)
     else {
-      withThrottle {
-        connector
-          .doGet("citizen-details", s"/citizen-details/$nino/designatory-details", hc)
-          .map { p =>
-            val person = p.as[PersonDetails]
-            Option(
-              Json.toJson(
-                new JsObject(
-                  Map(
-                    "firstName" -> Json.toJson(person.person.firstName),
-                    "lastName" -> Json.toJson(person.person.lastName),
-                    "name" -> Json.toJson(person.person.shortName),
-                    "address" -> Json.toJson(person.address)
+      citizenDetailsCache.withCache(nino) {
+        withThrottle {
+          connector
+            .doGet("citizen-details", s"/citizen-details/$nino/designatory-details", hc)
+            .map { p =>
+              val person = p.as[PersonDetails]
+              Option(
+                Json.toJson(
+                  new JsObject(
+                    Map(
+                      "firstName" -> Json.toJson(person.person.firstName),
+                      "lastName" -> Json.toJson(person.person.lastName),
+                      "name" -> Json.toJson(person.person.shortName),
+                      "address" -> Json.toJson(person.address)
+                    )
                   )
                 )
               )
-            )
-          }
-          .recover {
-            case e: UpstreamErrorResponse if e.statusCode == LOCKED =>
-              logger.info("Person details are hidden")
-              None
-            case e: NotFoundException =>
-              logger.info(s"No details found for nino '$nino'")
-              None
-            case _ =>
-              logger.info(s"CID call failed for nino '$nino'")
-              None
-          }
+            }
+            .recover {
+              case e: UpstreamErrorResponse if e.statusCode == LOCKED =>
+                logger.info("Person details are hidden")
+                None
+              case e: NotFoundException =>
+                logger.info(s"No details found for nino '$nino'")
+                None
+              case _ =>
+                logger.info(s"CID call failed for nino '$nino'")
+                None
+            }
+        }
       }
     }
 

@@ -16,32 +16,37 @@
 
 package uk.gov.hmrc.mobilestartup.services
 
+import play.api.libs.json.JsValue
 import uk.gov.hmrc.auth.core.{AuthConnector, Enrolment, EnrolmentIdentifier, Enrolments}
 import uk.gov.hmrc.domain.{Nino, SaUtr, TaxIds}
 import uk.gov.hmrc.http.{HeaderCarrier, UpstreamErrorResponse}
 import uk.gov.hmrc.mobilestartup.connectors.{GenericConnector, RateLimitedException, RateLimiter}
 import uk.gov.hmrc.mobilestartup.model.{Activated, CidPerson, EnrolmentStoreResponse, NoEnrolment, NotYetActivated, WrongAccount}
-import uk.gov.hmrc.mobilestartup.{BaseSpec, StartupTestData}
+import uk.gov.hmrc.mobilestartup.BaseSpec
 import uk.gov.hmrc.mobilestartup.model.types.JourneyId
+import uk.gov.hmrc.mobilestartup.repository.Cache
 import uk.gov.hmrc.play.audit.http.connector.AuditConnector
 
 import scala.concurrent.{ExecutionContext, Future}
 
-class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
+class LivePreFlightServiceSpec extends BaseSpec {
 
-  override val journeyId:   JourneyId                = JourneyId.from("7f1b5289-5f4d-4150-93a3-ff02dda28375").toOption.get
-  implicit val ec:          ExecutionContext         = scala.concurrent.ExecutionContext.Implicits.global
-  val nino:                 Nino                     = Nino("CS700100A")
-  val saUtr:                SaUtr                    = SaUtr("123123123")
-  val mockGenericConnector: GenericConnector[Future] = mock[GenericConnector[Future]]
-  val mockAuditConnector:   AuditConnector           = mock[AuditConnector]
-  val mockAuthConnnector:   AuthConnector            = mock[AuthConnector]
-  val mockAuditService:     AuditService             = mock[AuditService]
-  val mockRateLimiter:      RateLimiter              = mock[RateLimiter]
+  override val journeyId:   JourneyId                              = JourneyId.from("7f1b5289-5f4d-4150-93a3-ff02dda28375").toOption.get
+  val nino:                 Nino                                   = Nino("CS700100A")
+  val saUtr:                SaUtr                                  = SaUtr("123123123")
+  val mockGenericConnector: GenericConnector[Future]               = mock[GenericConnector[Future]]
+  val mockAuditConnector:   AuditConnector                         = mock[AuditConnector]
+  val mockAuthConnnector:   AuthConnector                          = mock[AuthConnector]
+  val mockAuditService:     AuditService                           = mock[AuditService]
+  val mockRateLimiter:      RateLimiter                            = mock[RateLimiter]
+  val noOpCache: Cache[Future, Option[SaUtr], Nino] = new Cache[Future, Option[SaUtr], Nino] {
+    override def withCache(key: Nino)(provider: => Future[Option[SaUtr]]): Future[Option[SaUtr]] = provider
+  }
 
-  def service(
+  private def service(
     confLevel:            Int,
-    annualTaxSummaryLink: Boolean = false
+    annualTaxSummaryLink: Boolean = false,
+    cache: Cache[Future, Option[SaUtr], Nino] = noOpCache
   ) = new LivePreFlightService(
     genericConnector                = mockGenericConnector,
     auditConnector                  = mockAuditConnector,
@@ -54,30 +59,35 @@ class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
     storeReviewAccountInternalId    = "INT1234",
     appTeamAccountInternalId        = "ATMInt1234",
     rateLimiter                     = mockRateLimiter,
+    saUtrCache                      = cache,
     auditService                    = mockAuditService
   )
 
-  def mockGetUtrFromCID(response: Future[CidPerson]) =
+  private def mockGetUtrFromCID(response: Future[CidPerson]) =
     (mockGenericConnector
       .cidGet(_: String, _: String, _: HeaderCarrier))
       .expects(*, *, *)
       .returning(response)
 
-  def mockDoesUtrHavePrincipalIds(response: Future[EnrolmentStoreResponse]) =
+  private def mockDoesUtrHavePrincipalIds(response: Future[EnrolmentStoreResponse]) =
     (mockGenericConnector
       .enrolmentStoreGet(_: String, _: String, _: HeaderCarrier))
       .expects(*, *, *)
       .returning(response)
 
-  def mockNotRateLimited() =
+  private def mockNotRateLimited() =
     (() => mockRateLimiter.mayProceed())
       .expects()
       .returns(true)
 
-  def mockRateLimited() =
+  private def mockRateLimited() =
     (() => mockRateLimiter.mayProceed())
       .expects()
       .returns(false)
+
+  private def mockSaUtrCacheHit(response: Future[Option[SaUtr]]) = new Cache[Future, Option[SaUtr], Nino]() {
+    override def withCache(key: Nino)(provider: => Future[Option[SaUtr]]): Future[Option[SaUtr]] = response
+  }
 
   "getUTR" should {
     "return some utr if only IR-SA enrollment is there" in {
@@ -161,6 +171,19 @@ class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
       await(result) shouldBe Some(Utr.noUtr)
     }
 
+    "return Not Found UTR when no enrolment present and no utr present and cached 'no utr' result from citizen details" in {
+      val fixedCache = mockSaUtrCacheHit(Future.successful(Some(SaUtr("NOT_FOUND"))))
+      val livePreFlightService = service(confLevel = 250, cache = fixedCache)
+      val result: Future[Option[Utr]] = livePreFlightService.getUtr(
+        None,
+        Some(nino),
+        Enrolments(
+          Set.empty
+        )
+      )
+      await(result) shouldBe Some(Utr.noUtr)
+    }
+
     "return None when No enrolment present and no utr present and some utr from citizen details and failed response from enrolment-store-proxy" in {
       val livePreFlightService = service(250)
 
@@ -179,6 +202,33 @@ class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
       mockGetUtrFromCID(Future.successful(cidPerson))
       mockDoesUtrHavePrincipalIds(Future.failed(UpstreamErrorResponse("error", 500)))
       mockNotRateLimited()
+      val result: Future[Option[Utr]] = livePreFlightService.getUtr(
+        None,
+        Some(nino),
+        Enrolments(
+          Set.empty
+        )
+      )
+      await(result) shouldBe None
+    }
+
+    "return None when no enrolment present and no utr present and unhandled UpstreamErrorResponse from citizen-details" in {
+      val livePreFlightService = service(250)
+      mockNotRateLimited()
+      mockGetUtrFromCID(Future.failed(UpstreamErrorResponse("error", 500)))
+      val result: Future[Option[Utr]] = livePreFlightService.getUtr(
+        None,
+        Some(nino),
+        Enrolments(
+          Set.empty
+        )
+      )
+      await(result) shouldBe None
+    }
+
+    "return None when no enrolment present and no utr present and None cached from citizen-details" in {
+      val fixedCache = mockSaUtrCacheHit(Future.successful(None))
+      val livePreFlightService = service(confLevel = 250, cache = fixedCache)
       val result: Future[Option[Utr]] = livePreFlightService.getUtr(
         None,
         Some(nino),
@@ -245,6 +295,24 @@ class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
       await(result) shouldBe Some(Utr(Some(saUtr), WrongAccount, WrongAccount.link))
     }
 
+    "return some utr, no enrolment present, no utr, cached citizen details call gave some utr" in {
+      val fixedCache = mockSaUtrCacheHit(Future.successful(Some(saUtr)))
+      val livePreFlightService = service(confLevel = 250, cache = fixedCache)
+
+      val enrolmentStoreResponse = EnrolmentStoreResponse(
+        Seq.empty
+      )
+      mockDoesUtrHavePrincipalIds(Future.successful(enrolmentStoreResponse))
+      val result: Future[Option[Utr]] = livePreFlightService.getUtr(
+        None,
+        Some(nino),
+        Enrolments(
+          Set.empty
+        )
+      )
+      await(result) shouldBe Some(Utr(Some(saUtr), NoEnrolment, NoEnrolment.link))
+    }
+
     "return Activated UTR when coming from MTD enrolment and skip principalId check" in {
       val livePreFlightService = service(250)
 
@@ -266,8 +334,8 @@ class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
         Enrolments(
           Set(
             Enrolment(key         = "HMRC-MTD-ID",
-            identifiers = Seq(EnrolmentIdentifier("MTDITID", "1222")),
-            state       = "Activated")
+                      identifiers = Seq(EnrolmentIdentifier("MTDITID", "1222")),
+                      state       = "Activated")
           )
         )
       )
@@ -297,12 +365,10 @@ class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
         Some(nino),
         Enrolments(
           Set(
-            Enrolment(key = "HMRC-MTD-ID",
-              identifiers = Seq(EnrolmentIdentifier("MTDITID", "1222")),
-              state = "Activated"),
-            Enrolment(key = "IR-SA",
-              identifiers = Seq(EnrolmentIdentifier("UTR", saUtr.value)),
-              state = "Activated")
+            Enrolment(key         = "HMRC-MTD-ID",
+                      identifiers = Seq(EnrolmentIdentifier("MTDITID", "1222")),
+                      state       = "Activated"),
+            Enrolment(key         = "IR-SA", identifiers = Seq(EnrolmentIdentifier("UTR", saUtr.value)), state = "Activated")
           )
         )
       )
@@ -315,13 +381,15 @@ class LivePreFlightServiceSpec extends BaseSpec with StartupTestData {
       mockRateLimited()
 
       intercept[RateLimitedException] {
-        await(livePreFlightService.getUtr(
-          None,
-          Some(nino),
-          Enrolments(
-            Set.empty
+        await(
+          livePreFlightService.getUtr(
+            None,
+            Some(nino),
+            Enrolments(
+              Set.empty
+            )
           )
-        ))
+        )
       }
     }
   }
