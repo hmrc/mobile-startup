@@ -28,7 +28,7 @@ import uk.gov.hmrc.mongo.play.json.formats.MongoJavatimeFormats
 
 import java.time.Instant
 import java.util.concurrent.TimeUnit
-import javax.inject.Inject
+import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 import cats.data.OptionT
 import cats.implicits.*
@@ -43,6 +43,7 @@ protected[repository] object CitizenDetails {
   implicit val format: Format[CitizenDetails] = Json.format[CitizenDetails]
 }
 
+@Singleton
 class CitizenDetailsCacheRepository @Inject()(mongo: MongoComponent, cacheConfig: CacheConfig, crypto: CryptoSupport)(implicit executionContext: ExecutionContext) extends PlayMongoRepository[CitizenDetails] (
   mongoComponent = mongo,
   collectionName = "citizen-details-cache",
