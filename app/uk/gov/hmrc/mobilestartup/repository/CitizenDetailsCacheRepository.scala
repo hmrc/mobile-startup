@@ -34,6 +34,7 @@ import cats.data.OptionT
 import cats.implicits.*
 import org.mongodb.scala.bson.conversions.Bson
 import play.api.Logger
+import uk.gov.hmrc.domain.Nino
 
 protected[repository] case class CitizenDetails(nino: String, details: Option[EncryptedValue], createdAt: Instant = Instant.now())
 protected[repository] object CitizenDetails {
@@ -91,6 +92,30 @@ class CitizenDetailsCacheRepository @Inject()(mongo: MongoComponent, cacheConfig
     else {
       provider
     }
+  }
+
+  def get(nino: Nino, encrypted: Boolean): Future[Option[String]] = {
+    val hashedNino = crypto.hash(nino.value)
+    given queryFilter: Bson = withHashedNino(hashedNino)
+    fetchFromCache().flatMap {
+      case Some(encryptedDetails) =>
+        val details = if (encrypted) encryptedDetails.value else crypto.decrypt(encryptedDetails, s"$nino:details")
+        Future.successful(Some(details))
+      case None => Future.successful(None)
+    }
+  }
+
+  def add(nino: Nino, details: JsValue): Future[Unit] = {
+    val hashedNino = crypto.hash(nino.value)
+    given queryFilter: Bson = withHashedNino(hashedNino)
+    val encryptedDetails = crypto.encrypt(Json.stringify(details), s"$nino:details")
+    saveToCache(hashedNino, Some(encryptedDetails)).map(_ => ())
+  }
+  
+  def delete(nino: Nino): Future[Unit] = {
+    val hashedNino = crypto.hash(nino.value)
+    val queryFilter = withHashedNino(hashedNino)
+    collection.deleteOne(queryFilter).toFuture().map(_ => ())
   }
 
   private def saveToCache(hashedNino: String, encryptedDetails: Option[EncryptedValue])(using queryFilter: Bson) = {

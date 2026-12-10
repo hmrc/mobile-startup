@@ -43,7 +43,7 @@ protected[repository] object TaxIds {
   implicit val format: Format[TaxIds] = Json.format[TaxIds]
 }
 
-class CitizenTaxIdsRepository @Inject() (mongo: MongoComponent, cacheConfig: CacheConfig, crypto: CryptoSupport)(implicit executionContext: ExecutionContext) extends PlayMongoRepository[TaxIds] (
+class CitizenTaxIdsCacheRepository @Inject()(mongo: MongoComponent, cacheConfig: CacheConfig, crypto: CryptoSupport)(implicit executionContext: ExecutionContext) extends PlayMongoRepository[TaxIds] (
   mongoComponent = mongo,
   collectionName = "citizen-tax-ids-cache",
   domainFormat   = TaxIds.format,
@@ -91,6 +91,31 @@ class CitizenTaxIdsRepository @Inject() (mongo: MongoComponent, cacheConfig: Cac
       provider
     }
 
+  }
+
+  def get(nino: Nino, encrypted: Boolean): Future[Option[String]] = {
+    val hashedNino = crypto.hash(nino.value)
+    given queryFilter: Bson = withHashedNino(hashedNino)
+
+    fetchFromCache().flatMap {
+      case Some(encryptedSaUtr) =>
+        val details = if (encrypted) encryptedSaUtr.value else crypto.decrypt(encryptedSaUtr, s"$nino:saUtr")
+        Future.successful(Some(details))
+      case None => Future.successful(None)
+    }
+  }
+
+  def add(nino: Nino, saUtr: SaUtr): Future[Unit] = {
+    val hashedNino = crypto.hash(nino.value)
+    given queryFilter: Bson = withHashedNino(hashedNino)
+    val encryptedUtr = crypto.encrypt(saUtr.value, s"$nino:saUtr")
+    saveToCache(hashedNino, Some(encryptedUtr)).map(_ => ())
+  }
+
+  def delete(nino: Nino): Future[Unit] = {
+    val hashedNino = crypto.hash(nino.value)
+    val queryFilter = withHashedNino(hashedNino)
+    collection.deleteOne(queryFilter).toFuture().map(_ => ())
   }
 
   private def saveToCache(hashedNino: String, encryptedUtr: Option[EncryptedValue])(using queryFilter: Bson) = {

@@ -25,7 +25,7 @@ import play.api.{Configuration, Environment, Logger}
 import uk.gov.hmrc.auth.core.AuthConnector
 import uk.gov.hmrc.domain.{Nino, SaUtr}
 import uk.gov.hmrc.mobilestartup.connectors.{GenericConnector, GenericConnectorImpl, RateLimiter}
-import uk.gov.hmrc.mobilestartup.repository.{Cache, CitizenDetailsCacheRepository, CitizenTaxIdsRepository}
+import uk.gov.hmrc.mobilestartup.repository.{Cache, CitizenDetailsCacheRepository, CitizenTaxIdsCacheRepository}
 import uk.gov.hmrc.mobilestartup.services.{LivePreFlightService, LiveStartupService, PreFlightService, StartupService}
 import uk.gov.hmrc.play.bootstrap.auth.DefaultAuthConnector
 import uk.gov.hmrc.play.bootstrap.config.ServicesConfig
@@ -163,7 +163,7 @@ class GuiceModule @Inject() (
                     maxTps  = configuration.get[Double]("rate-limiting.cid.max-tps"))
       )
 
-    bind(new TypeLiteral[Cache[Future, Option[SaUtr], Nino]] {}).to(classOf[CitizenTaxIdsRepository])
+    bind(new TypeLiteral[Cache[Future, Option[SaUtr], Nino]] {}).to(classOf[CitizenTaxIdsCacheRepository])
     bind(new TypeLiteral[Cache[Future, Option[JsValue], String]] {}).to(classOf[CitizenDetailsCacheRepository])
   }
 
