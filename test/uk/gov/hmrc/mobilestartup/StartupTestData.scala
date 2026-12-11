@@ -25,6 +25,7 @@ import uk.gov.hmrc.mobilestartup.model.shuttering.Shuttering
 import uk.gov.hmrc.mobilestartup.model.{CidPerson, EnrolmentStoreResponse, PertaxResponse}
 import uk.gov.hmrc.mobilestartup.services.{FeatureFlag, StartupServiceImpl, ThrottleValue, URL}
 import TestFInstances.TestF
+import uk.gov.hmrc.mobilestartup.repository.Cache
 
 trait StartupTestData {
 
@@ -155,9 +156,14 @@ trait StartupTestData {
 
   val permittingLimiter: RateLimiter = RateLimiter(false, 100)
 
+  val noOpCache: Cache[TestF, Option[JsValue], String] = new Cache[TestF, Option[JsValue], String] {
+    override def withCache(key: String)(provider: => TestF[Option[JsValue]]): TestF[Option[JsValue]] = provider
+  }
+
   val startupService =
     new StartupServiceImpl[TestF](
       dummyConnector(),
+      noOpCache,
       permittingLimiter,
       userPanelSignUp                           = false,
       enablePushNotificationTokenRegistration   = false,

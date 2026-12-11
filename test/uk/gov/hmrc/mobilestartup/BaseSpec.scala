@@ -25,6 +25,8 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpecLike
 import uk.gov.hmrc.mobilestartup.model.shuttering.{Shuttering, StartupShuttering}
 
+import scala.concurrent.ExecutionContext
+
 trait BaseSpec
     extends AnyWordSpecLike
     with Matchers
@@ -32,10 +34,12 @@ trait BaseSpec
     with FutureAwaits
     with DefaultAwaitTimeout
     with OptionValues {
+  
   implicit lazy val hc: HeaderCarrier = HeaderCarrier()
+  implicit lazy val ec: ExecutionContext = scala.concurrent.ExecutionContext.Implicits.global
+  
   val journeyId:        JourneyId     = JourneyId.from("7f1b5289-5f4d-4150-93a3-ff02dda28375").toOption.get
 
-  val allShutteringDisabled: StartupShuttering =
-    StartupShuttering(Shuttering.shutteringDisabled, Shuttering.shutteringDisabled)
+  val allShutteringDisabled: StartupShuttering = StartupShuttering(Shuttering.shutteringDisabled, Shuttering.shutteringDisabled)
 
 }

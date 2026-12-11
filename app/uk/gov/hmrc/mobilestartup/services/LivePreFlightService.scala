@@ -31,6 +31,7 @@ import uk.gov.hmrc.play.audit.http.connector.AuditConnector
 import play.api.http.Status.{BAD_REQUEST, NOT_FOUND}
 import uk.gov.hmrc.mobilestartup.connectors.Throttle.withThrottle
 import uk.gov.hmrc.mobilestartup.model.types.ModelTypes.fromStringtoLinkDestination
+import uk.gov.hmrc.mobilestartup.repository.Cache
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -38,6 +39,7 @@ class LivePreFlightService @Inject() (
                                        genericConnector:                                                              GenericConnector[Future],
                                        val auditConnector:                                                            AuditConnector,
                                        val authConnector:                                                             AuthConnector,
+                                       val saUtrCache:                                                                Cache[Future, Option[SaUtr], Nino],
                                        @Named("appName") val appName:                                                 String,
                                        @Named("controllers.confidenceLevel") val confLevel:                           Int,
                                        @Named("feature.annualTaxSummaryLink") val showATSLink:                        Boolean,
@@ -107,7 +109,6 @@ class LivePreFlightService @Inject() (
       case (None, someMtdUtr)      => someMtdUtr
       case (someSaUtr, None)       => someSaUtr
       case (someSaUtr, someMtdUtr) => someSaUtr
-
     }
 
     val isFromMtd = getActivatedSaUtr(enrolments).isEmpty &&
@@ -123,9 +124,11 @@ class LivePreFlightService @Inject() (
       foundNino
         .map { nino =>
           for {
-            saUtrOnCid <- getUtrFromCID(nino.nino).recover {
-                           case e: NotFoundException => Some(SaUtr("NOT_FOUND"))
-                         }
+            saUtrOnCid <- saUtrCache.withCache(nino) {
+              getUtrFromCID(nino.nino).recover {
+                case e: NotFoundException => Some(SaUtr("NOT_FOUND"))
+              }
+            }
             hasPrincipalIds <- if (!isFromMtd)
                                 doesUtrHavePrincipalIds(saUtrOnCid)
                               else
@@ -226,6 +229,7 @@ class LivePreFlightService @Inject() (
   private def getUtrFromCID(nino: String)(implicit hc: HeaderCarrier): Future[Option[SaUtr]] = {
     val cidPerson: Future[Option[CidPerson]] = {
       withThrottle {
+        logger.info(s"Retrieving UTR from citizen details service")
         genericConnector
           .cidGet("citizen-details", s"/citizen-details/nino/$nino", hc)
           .map(p => Some(p))

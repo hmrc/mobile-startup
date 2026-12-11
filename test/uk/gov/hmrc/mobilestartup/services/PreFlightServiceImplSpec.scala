@@ -33,7 +33,6 @@ import scala.concurrent.ExecutionContext
 class PreFlightServiceImplSpec extends BaseSpec with StartupTestData {
 
   override val journeyId: JourneyId        = JourneyId.from("7f1b5289-5f4d-4150-93a3-ff02dda28375").toOption.get
-  implicit val ec:        ExecutionContext = scala.concurrent.ExecutionContext.Implicits.global
   val nino:               Nino             = Nino("CS700100A")
   val utr:                SaUtr            = SaUtr("123123123")
 
