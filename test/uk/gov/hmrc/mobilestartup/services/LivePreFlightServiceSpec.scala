@@ -295,7 +295,7 @@ class LivePreFlightServiceSpec extends BaseSpec {
       await(result) shouldBe Some(Utr(Some(saUtr), WrongAccount, WrongAccount.link))
     }
 
-    "return some utr, no enrolment present, no utr, cached citizen details call gave some utr" in {
+    "return the cached UTR when no enrolment or UTR is present in the auth results" in {
       val fixedCache = mockSaUtrCacheHit(Future.successful(Some(saUtr)))
       val livePreFlightService = service(confLevel = 250, cache = fixedCache)
 
