@@ -289,7 +289,7 @@ class LiveStartupControllerISpec extends BaseISpec {
 
     "do not return user when NPS shuttered" in {
       userLoggedIn()
-      stubForShutteringDisabled("mobile-startup-citizen-details")
+      stubForShutteringEnabled("mobile-startup-citizen-details")
       stubForShutteringDisabled("mobile-startup-child-benefit")
       respondToAuditMergedWithNoBody
 

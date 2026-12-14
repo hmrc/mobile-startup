@@ -16,14 +16,17 @@
 
 package uk.gov.hmrc.mobilestartup.services
 import cats.implicits.*
+import play.api.libs.json.JsValue
 
 import javax.inject.{Inject, Named}
 import uk.gov.hmrc.mobilestartup.connectors.{GenericConnector, RateLimiter}
+import uk.gov.hmrc.mobilestartup.repository.Cache
 
 import scala.concurrent.{ExecutionContext, Future}
 
 class LiveStartupService @Inject() (
   connector:                                                                                         GenericConnector[Future],
+  citizenDetailsCache:                                                                               Cache[Future, Option[JsValue], String],
   @Named("cid-rate-limiter") rateLimiter:                                                            RateLimiter,
   @Named("feature.userPanelSignUp") userPanelSignUp:                                                 Boolean,
   @Named("feature.enablePushNotificationTokenRegistration") enablePushNotificationTokenRegistration: Boolean,
@@ -122,6 +125,7 @@ class LiveStartupService @Inject() (
   @Named("throttleValue.SACessationThrottle") saCessationThrottle:                                   Int
 )(implicit ec:                                                                                       ExecutionContext)
     extends StartupServiceImpl[Future](connector,
+                                       citizenDetailsCache,
                                        rateLimiter,
                                        userPanelSignUp,
                                        enablePushNotificationTokenRegistration,

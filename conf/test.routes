@@ -1,0 +1,7 @@
+
+GET       /cidcache/nino/:nino                   uk.gov.hmrc.mobilestartup.controllers.test.TestController.getCitizenDetailsCacheEntry(nino: String, encrypted: Boolean ?= false)
+PUT       /cidcache/nino/:nino                   uk.gov.hmrc.mobilestartup.controllers.test.TestController.putCitizenDetailsCacheEntry(nino: String)
+DELETE    /cidcache/nino/:nino                   uk.gov.hmrc.mobilestartup.controllers.test.TestController.deleteCitizenDetailsCacheEntry(nino: String)
+GET       /sautrcache/nino/:nino                   uk.gov.hmrc.mobilestartup.controllers.test.TestController.getSaUtrCacheEntry(nino: String, encrypted: Boolean ?= false)
+PUT       /sautrcache/nino/:nino                   uk.gov.hmrc.mobilestartup.controllers.test.TestController.putSaUtrCacheEntry(nino: String)
+DELETE    /sautrcache/nino/:nino                   uk.gov.hmrc.mobilestartup.controllers.test.TestController.deleteSaUtrCacheEntry(nino: String)

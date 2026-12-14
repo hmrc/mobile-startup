@@ -145,7 +145,9 @@ class BaseISpec
       "url.tcCompanyBenefitsUrlCy"                            -> "/tcCompanyBenefitsUrlCy",
       "demoAccounts.storeReviewId"                            -> "storeReviewAccountId",
       "demoAccounts.appTeamId"                                -> "appTeamAccountId",
-      "throttleValue.SACessationThrottle"                     -> 0
+      "throttleValue.SACessationThrottle"                     -> 0,
+      "taxIdsCache.enabled"                                   -> false,
+      "citizenDetailsCache.enabled"                           -> false
     )
 
   protected def appBuilder: GuiceApplicationBuilder = new GuiceApplicationBuilder().configure(config)
