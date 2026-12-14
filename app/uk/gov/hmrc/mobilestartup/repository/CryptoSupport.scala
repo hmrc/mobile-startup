@@ -24,7 +24,7 @@ import javax.inject.{Inject, Singleton}
 @Singleton
 protected[repository] class CryptoSupport @Inject() (private val config: Configuration) {
 
-  private lazy val hasher: Hasher = OnewayCryptoFactory.shaCryptoFromConfig("mongodb.hashing", config.underlying)
+  private lazy val hasher: Hasher = OnewayCryptoFactory.shaCryptoFromConfig("mongodb.encryption", config.underlying)
   private lazy val cipher: AdEncrypter & AdDecrypter = SymmetricCryptoFactory.aesGcmAdCryptoFromConfig("mongodb.encryption", config.underlying)
 
   def hash(value: String): String = hasher.hash(PlainText(value)).value
